@@ -6,13 +6,13 @@ string baseUrl = args.Length > 0
     : Environment.GetEnvironmentVariable("FLIGHTFEED_BASE_URL") ?? "http://localhost:8080";
 string configuredPath = args.Length > 1
     ? args[1]
-    : Environment.GetEnvironmentVariable("FLIGHTFEED_UPDATES_PATH") ?? "flight_updates.json";
+    : Environment.GetEnvironmentVariable("FLIGHTFEED_UPDATES_PATH") ?? "assignment/flight_updates.json";
 
 try
 {
     string path = DataFiles.Resolve(configuredPath, Directory.GetCurrentDirectory());
     string json = await File.ReadAllTextAsync(path);
-    IReadOnlyList<string> bodies = FlightReplay.ReadRawMessages(json);
+    IReadOnlyList<string> bodies = FlightFeed.ReadRawMessages(json);
     using var client = new HttpClient
     {
         BaseAddress = new Uri(baseUrl),

@@ -2,7 +2,7 @@
 
 CrewPickup stores a pickup time for each crew trip and moves that time when newer flight news arrives.
 
-The source brief is TAKE_HOME.md. The supplied files are trips.json (50 trips) and flight_updates.json (212 messages). All times in those files, and in this service, are UTC.
+The source brief is assignment/TAKE_HOME.md. The supplied files are assignment/trips.json (50 trips) and assignment/flight_updates.json (212 messages). All times in those files, and in this service, are UTC.
 
 ## 1. The situation
 

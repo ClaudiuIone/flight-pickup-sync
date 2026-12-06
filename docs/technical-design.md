@@ -14,8 +14,9 @@ src/CrewPickup.FlightFeed/    posts flight_updates.json in file order
 tests/CrewPickup.Tests/       rule tests, plus one test through the API
 docker-compose.yml
 Dockerfile
-trips.json
-flight_updates.json
+assignment/TAKE_HOME.md
+assignment/trips.json
+assignment/flight_updates.json
 docs/specification.md
 docs/technical-design.md
 ```
@@ -152,14 +153,14 @@ Those 3 routes are the API. Swagger is published at /swagger, and the browser pa
 
 ## 6. Startup seed and FlightFeed
 
-On API startup, if trips is empty, read trips.json and insert the 50 rows inside one transaction. booked_pickup_time and pickup_time are both set from pickupTime. cancelled is false. If any trip already exists, skip the load. The service doesn't reload or reset trips after messages have arrived.
+On API startup, if trips is empty, read assignment/trips.json and insert the 50 rows inside one transaction. booked_pickup_time and pickup_time are both set from pickupTime. cancelled is false. If any trip already exists, skip the load. The service doesn't reload or reset trips after messages have arrived.
 
-Paths come from configuration, defaulting to trips.json and flight_updates.json at the repository root:
+Paths come from configuration. The supplied files live in assignment/:
 
 ```json
 {
   "Data": {
-    "TripsPath": "trips.json"
+    "TripsPath": "assignment/trips.json"
   },
   "ConnectionStrings": {
     "Postgres": "Host=localhost;Port=5432;Database=crewpickup;Username=crewpickup;Password=crewpickup"
@@ -167,7 +168,7 @@ Paths come from configuration, defaulting to trips.json and flight_updates.json 
 }
 ```
 
-CrewPickup.FlightFeed reads flight_updates.json as a JSON array and POSTs each element to {BaseUrl}/webhooks/flight-update in index order. It doesn't sort. Any status other than 200 stops the program with a non-zero exit code. Default base URL is http://localhost:8080. Arguments are the base URL, then the updates path. Otherwise the environment variables FLIGHTFEED_BASE_URL and FLIGHTFEED_UPDATES_PATH are used.
+CrewPickup.FlightFeed reads assignment/flight_updates.json as a JSON array and POSTs each element to {BaseUrl}/webhooks/flight-update in index order. It doesn't sort. Any status other than 200 stops the program with a non-zero exit code. Default base URL is http://localhost:8080. Arguments are the base URL, then the updates path. Otherwise the environment variables FLIGHTFEED_BASE_URL and FLIGHTFEED_UPDATES_PATH are used.
 
 Running the script a second time sends the same ids again. Each one hits the primary key and doesn't change anything.
 

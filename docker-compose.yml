@@ -20,7 +20,7 @@ services:
       - "8080:8080"
     environment:
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=crewpickup;Username=crewpickup;Password=crewpickup
-      Data__TripsPath: /app/trips.json
+      Data__TripsPath: /app/assignment/trips.json
     depends_on:
       postgres:
         condition: service_healthy

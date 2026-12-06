@@ -13,10 +13,11 @@ internal static class SampleFiles
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "trips.json"))
-                && File.Exists(Path.Combine(dir.FullName, "flight_updates.json")))
+            string assignment = Path.Combine(dir.FullName, "assignment");
+            if (File.Exists(Path.Combine(assignment, "trips.json"))
+                && File.Exists(Path.Combine(assignment, "flight_updates.json")))
             {
-                return dir.FullName;
+                return assignment;
             }
 
             dir = dir.Parent;

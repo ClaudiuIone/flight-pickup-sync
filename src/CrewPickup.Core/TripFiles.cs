@@ -24,17 +24,17 @@ public static class DataFiles
             return inWorkingDirectory;
         }
 
-        return FindWalkingUp(Path.GetFileName(configured));
+        return FindWalkingUp(configured);
     }
 
-    private static string FindWalkingUp(string fileName)
+    private static string FindWalkingUp(string relativePath)
     {
         foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
         {
             var dir = new DirectoryInfo(start);
             while (dir is not null)
             {
-                string candidate = Path.Combine(dir.FullName, fileName);
+                string candidate = Path.GetFullPath(Path.Combine(dir.FullName, relativePath));
                 if (File.Exists(candidate))
                 {
                     return candidate;
@@ -44,7 +44,7 @@ public static class DataFiles
             }
         }
 
-        throw new FileNotFoundException($"Couldn't find {fileName}.", fileName);
+        throw new FileNotFoundException($"Couldn't find {relativePath}.", relativePath);
     }
 }
 

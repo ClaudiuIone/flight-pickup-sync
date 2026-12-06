@@ -10,8 +10,8 @@ RUN dotnet publish src/CrewPickup.Api/CrewPickup.Api.csproj -c Release -o /app/p
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app/publish .
-COPY trips.json .
+COPY assignment/trips.json assignment/trips.json
 ENV ASPNETCORE_URLS=http://+:8080
-ENV Data__TripsPath=/app/trips.json
+ENV Data__TripsPath=/app/assignment/trips.json
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "CrewPickup.Api.dll"]

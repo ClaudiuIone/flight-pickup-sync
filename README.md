@@ -63,7 +63,7 @@ In order to depoy it locally on [http://localhost:8080](http://localhost:8080) p
 docker compose up --build (spins up PostgreSQL 16 on port 5432 with credentials crewpickup/crewpickup)
 - For running the API: 
 dotnet run --project src/CrewPickup.Api
-- For populating the DB, this will post each object in flight_updates.json, keeping the order of the file:
+- For populating the DB, this will post each object in assignment/flight_updates.json, keeping the order of the file:
 dotnet run --project src/CrewPickup.FlightFeed
 - Run the tests with dotnet test.
 
@@ -75,7 +75,7 @@ The API has 3 routes:
 
 How it was built
 
-- starting point documentation: TAKE_HOME.md
+- starting point documentation: assignment/TAKE_HOME.md
 - before coding, the main requirements were all extracted and detailed under docs/specification.md
 - and an architectural documentation was put into place: docs/technical-design.md 
 - the specifications say what rules to build and the design document says how to build those rules
@@ -96,7 +96,7 @@ High level:
   - the index page is a very small Angular build (under wwwroot), just to have a basic UI with samples
 - History: a ledger containing each trip info (an "effect" that was applied for each trip)
 - Watermark: a field on the Flights table holding the time of the latest news
-- Pickup & Booked pickup times: fields indicating the original immutable pickups (from trips.json) vs the actual recalculated pickup time
+- Pickup & Booked pickup times: fields indicating the original immutable pickups (from assignment/trips.json) vs the actual recalculated pickup time
 - TODO:
   - A prod-ready architecture would imply a better separation of concerns:
     - a true domain driven design
@@ -169,7 +169,7 @@ Some misc decisions:
 - Rules sit in CrewPickup.Core
 - The API stores the rows
 - The page and the API document are extra & for presentation purposes
-- FlightFeed is the program that posts flight_updates.json in file order
+- FlightFeed is the program that posts assignment/flight_updates.json in file order
 ---
 - A stale check starts from the booked pickup
 - It considers only messages that have a source time before the check time
@@ -182,7 +182,7 @@ Some misc decisions:
 Filling the database
 
 - On startup the API creates the tables
-- When trips table is empty it loads trips.json (with Cancelled = false by default).
+- When trips table is empty it loads assignment/trips.json (with Cancelled = false by default).
 - FlightFeed posts each object to POST /webhooks/flight-update (in the order of the file)
 - A status other than 200 stops it
 

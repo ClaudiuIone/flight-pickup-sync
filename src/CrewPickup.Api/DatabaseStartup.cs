@@ -13,7 +13,7 @@ public static class DatabaseStartup
         CrewPickupDb db = scope.ServiceProvider.GetRequiredService<CrewPickupDb>();
         ILogger logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("CrewPickup");
         string path = DataFiles.Resolve(
-            app.Configuration["Data:TripsPath"] ?? "trips.json",
+            app.Configuration["Data:TripsPath"] ?? "assignment/trips.json",
             app.Environment.ContentRootPath);
 
         Exception? last = null;
