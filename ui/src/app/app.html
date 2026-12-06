@@ -1,0 +1,175 @@
+<div class="page">
+  <header class="masthead">
+    <p class="brand">CrewPickup <a href="/swagger">Swagger</a></p>
+    <h1>Sync pickup times with flights</h1>
+  </header>
+
+  <h2 class="section-label">Rules</h2>
+  <section class="rules" aria-label="Rules">
+    <article class="rule">
+      <strong>Airport to hotel</strong>
+      <span>Pickup is estimated arrival + 15 minutes</span>
+    </article>
+    <article class="rule">
+      <strong>Hotel to airport</strong>
+      <span>Pickup is estimated departure - 90 minutes</span>
+    </article>
+    <article class="rule">
+      <strong>Newer news replaces older news</strong>
+      <span>An older source time doesn't replace news that is already applied.</span>
+    </article>
+    <article class="rule">
+      <strong>Same update twice</strong>
+      <span>A 2nd copy of the same update doesn't change the stored trip (client generated idempotency key: updateId).</span>
+    </article>
+    <article class="rule">
+      <strong>Manual trips</strong>
+      <span>Overriding the pickup time will no longer be auto updated</span>
+    </article>
+    <article class="rule">
+      <strong>Cancelled flights</strong>
+      <span>The pickup stays in place (e.g. for audit purposes), but the trip is marked cancelled.</span>
+    </article>
+  </section>
+
+  <div class="workspace">
+    <aside class="examples">
+      <h2>Example scenarios</h2>
+      <p class="hint">Each one calls the service and shows what changed.</p>
+      @for (example of examples; track example.id) {
+        <button
+          type="button"
+          class="example"
+          [class.active]="activeId() === example.id"
+          [disabled]="busy()"
+          (click)="run(example)">
+          <span class="num">{{ example.n }}</span>
+          <span>
+            <b>{{ example.title }}</b>
+            <small>{{ example.hint }}</small>
+          </span>
+        </button>
+      }
+      <form class="lookup" (submit)="openLookup($event)">
+        <input
+          #tripBox
+          aria-label="Trip id"
+          [value]="lookupId()"
+          (input)="lookupId.set(tripBox.value)"
+          placeholder="T1004" />
+        <button type="submit" [disabled]="busy()">Open</button>
+      </form>
+    </aside>
+
+    <section class="stage" aria-live="polite">
+      @if (error(); as message) {
+        <p class="error">{{ message }}</p>
+      } @else if (view(); as current) {
+        <p class="kicker">Example {{ current.example.n }}</p>
+        <h2>{{ current.example.title }}</h2>
+        <p class="lesson">{{ current.example.lesson }}</p>
+
+        @if (current.postStatus !== undefined) {
+          <p class="outcome" [class.warn]="current.postStatus !== 200">{{ happened(current) }}</p>
+        }
+
+        <pre class="request"><span>{{ current.sent.method }}</span> {{ current.sent.url }}@if (current.sent.body) {
+{{ current.sent.body }}
+}</pre>
+
+        @if (current.trip) {
+          <ng-container *ngTemplateOutlet="tripCard; context: { $implicit: current.trip, label: 'Stored trip' }" />
+        } @else if (current.trip === null) {
+          <p class="empty">That id isn't a trip.</p>
+        }
+
+        @if (current.before || current.after) {
+          <div class="pair">
+            <ng-container *ngTemplateOutlet="tripCard; context: { $implicit: current.before, label: 'Before' }" />
+            <ng-container *ngTemplateOutlet="tripCard; context: { $implicit: current.after, label: 'After' }" />
+          </div>
+        }
+
+        @if (current.stale; as stale) {
+          <p class="count"><strong>{{ stale.trips.length }}</strong> trips are stale as of {{ clock(stale.asOf) }}.</p>
+          @if (stale.trips.length === 0) {
+            <p class="empty">The list is empty.</p>
+          } @else {
+            <table>
+              <thead>
+                <tr>
+                  <th>Trip</th>
+                  <th>Flight</th>
+                  <th>Pickup</th>
+                  <th>Newest news</th>
+                  <th>Why</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of stale.trips; track row.tripId) {
+                  <tr>
+                    <td>{{ row.tripId }}</td>
+                    <td>{{ row.flightNumber }}<br>{{ row.flightDate }}</td>
+                    <td>{{ clock(row.pickupTime) }}</td>
+                    <td>{{ clock(row.newestUpdateAt) }}</td>
+                    <td>{{ reason(row.reason) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+
+        <div class="response">
+          <p class="response-label">Response JSON</p>
+          <pre>{{ raw(current) }}</pre>
+        </div>
+      } @else {
+        <p class="lesson">Loading the first trip.</p>
+      }
+    </section>
+  </div>
+</div>
+
+<ng-template #tripCard let-trip let-label="label">
+  <article class="card">
+    <h3>{{ label }}</h3>
+    @if (!trip) {
+      <p class="empty">This trip isn't in the database.</p>
+    } @else {
+      <p class="trip-id">{{ trip.tripId }}</p>
+      <p class="meta">{{ trip.flightNumber }}, {{ trip.flightDate }}, {{ direction(trip.direction) }}</p>
+      <dl class="facts">
+        <div>
+          <dt>Pickup</dt>
+          <dd>{{ clock(trip.pickupTime) }}</dd>
+        </div>
+        <div>
+          <dt>Scheduled flight</dt>
+          <dd>{{ clock(trip.scheduledFlightTime) }}</dd>
+        </div>
+        <div>
+          <dt>Manual</dt>
+          <dd><span class="flag" [class.manual]="trip.manualOverride">{{ trip.manualOverride ? 'yes' : 'no' }}</span></dd>
+        </div>
+        <div>
+          <dt>Cancelled</dt>
+          <dd><span class="flag" [class.on]="trip.cancelled">{{ trip.cancelled ? 'yes' : 'no' }}</span></dd>
+        </div>
+      </dl>
+      @if (trip.history.length === 0) {
+        <p class="empty">The history is empty.</p>
+      } @else {
+        <ul class="history">
+          @for (item of trip.history; track item.updateId + item.change + item.at) {
+            <li>
+              <div>{{ changeLabel(item.change) }}, {{ item.updateId }}</div>
+              <div>{{ valueLabel(item.from) }} to {{ valueLabel(item.to) }}</div>
+              <div class="when">{{ clock(item.at) }}</div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </article>
+</ng-template>

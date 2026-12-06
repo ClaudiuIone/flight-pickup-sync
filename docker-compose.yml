@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: crewpickup
+      POSTGRES_USER: crewpickup
+      POSTGRES_PASSWORD: crewpickup
+    ports:
+      - "5432:5432"
+    volumes:
+      - crewpickup-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crewpickup -d crewpickup"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=crewpickup;Username=crewpickup;Password=crewpickup
+      Data__TripsPath: /app/trips.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  crewpickup-data:

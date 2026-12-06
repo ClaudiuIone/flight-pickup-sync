@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CrewPickup.Api/CrewPickup.Api.csproj" />
+    <Project Path="src/CrewPickup.Core/CrewPickup.Core.csproj" />
+    <Project Path="src/CrewPickup.FlightFeed/CrewPickup.FlightFeed.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CrewPickup.Tests/CrewPickup.Tests.csproj" />
+  </Folder>
+</Solution>
