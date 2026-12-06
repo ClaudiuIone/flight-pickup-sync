@@ -2,8 +2,8 @@
 *Sample PoC to move a crew van pickup when a newer flight message arrives*
 
 The sample is currently deployed at:
-[http://69.197.174.151:8080](http://69.197.174.151:8080)
-[http://69.197.174.151:8080/swagger](http://69.197.174.151:8080/swagger)
+- http://69.197.174.151:8080
+- http://69.197.174.151:8080/swagger
 
 Examples
 
@@ -164,15 +164,17 @@ erDiagram
 
 
 
-Decisions
+Some misc decisions:
 
 - Rules sit in CrewPickup.Core
 - The API stores the rows
 - The page and the API document are extra & for presentation purposes
 - FlightFeed is the program that posts flight_updates.json in file order
+---
 - A stale check starts from the booked pickup
 - It considers only messages that have a source time before the check time
 - It applies those messages in the order that they arrived
+---
 - When 2 messages arrive for 1 flight, the API locks that flight
 - The 2nd message will wait until the first one finished
 - This is done via a DB transaction (mock update) - see LockFlightAsync
