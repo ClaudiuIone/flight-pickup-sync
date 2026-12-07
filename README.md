@@ -1,7 +1,10 @@
 **CrewPickup**
 *Sample PoC to move a crew van pickup when a newer flight message arrives*
 
-The sample is currently deployed at:
+This is a summary overview about the project.
+Detailed specs were gathered under docs/specification.md
+
+A sample UI is currently deployed at:
 - http://69.197.174.151:8080
 - http://69.197.174.151:8080/swagger
 
@@ -130,35 +133,35 @@ Database
 ```mermaid
 erDiagram
     trips {
-        text trip_id PK
-        text flight_number
-        date flight_date
-        timestamptz booked_pickup_time
-        timestamptz pickup_time
-        boolean manual_override
-        boolean cancelled
+        trip_id text PK
+        flight_number text
+        flight_date date
+        booked_pickup_time timestamptz
+        pickup_time timestamptz
+        manual_override boolean
+        cancelled boolean
     }
     flights {
-        text flight_number PK
-        date flight_date PK
-        timestamptz watermark
+        flight_number text PK
+        flight_date date PK
+        watermark timestamptz
     }
     flight_messages {
-        text update_id PK
-        text flight_number
-        date flight_date
-        timestamptz source_timestamp
-        bigint received_order
-        text outcome
+        update_id text PK
+        flight_number text
+        flight_date date
+        source_timestamp timestamptz
+        received_order bigint
+        outcome text
     }
     trip_history {
-        bigint id PK
-        text trip_id
-        text update_id
-        timestamptz at
-        text change
-        text from_value
-        text to_value
+        id bigint PK
+        trip_id text
+        update_id text
+        at timestamptz
+        change text
+        from_value text
+        to_value text
     }
 ```
 

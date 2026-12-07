@@ -30,7 +30,7 @@ public sealed class SuppliedFileTests
     }
 
     [Fact]
-    public void Replay_of_the_supplied_file_matches_section_12()
+    public void Replay_of_the_supplied_file()
     {
         SyncSnapshot snapshot = FlightRules.Replay(loads.Select(load => load.ToSeed()).ToList(), messages);
         Dictionary<string, ExpectedTrip> expected = ExpectedTrips();

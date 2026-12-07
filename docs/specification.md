@@ -19,253 +19,154 @@ In this exercise the outside system isn't live. flight_updates.json is a recordi
 
 ## 2. What the service does
 
-1. Load the 50 trips into PostgreSQL before any message is processed.
-2. Accept one flight message at a time on POST /webhooks/flight-update.
+1. Load the seed trips before any message is processed.
+2. Accept a flight message at a time.
 3. Keep each trip's pickup time correct as messages arrive, and keep a history of every change.
-4. Return one trip, including that history, on GET /trips/{tripId}.
-5. Return the trips that a dispatcher should look at on GET /trips/stale?asOf={timestamp}.
-6. Provide FlightFeed, which posts every message in file order.
-
-This exercise doesn't include a screen, a login, or any other API.
+4. Return a trip, including that history.
+5. Return the trips that a dispatcher should look at at a given time.
+6. Provide FlightFeed, which posts every seed message in file order.
 
 ## 3. Words
 
-- Trip: One van job. Identified by tripId.
-- Flight: One flight on one date. Identified by flightNumber + flightDate together. OO3245 on 14 January and OO3245 on 15 January are two flights.
-- Message: One object from the feed. Identified by updateId.
-- Source time: The message's sourceTimestamp: when the feed produced that news. This isn't the time that our server happened to receive the HTTP call.
+- Trip: a van job. Its id identifies it, such as T1001.
+- Flight: One flight on one date (e.g. OO3245 on 14 January and OO3245 on 15 January are different flights).
+- Message: One update object from the feed
+- Source time: When the feed produced that news
 - Applied: The service accepted the message as the newest news for that flight and advanced that flight's watermark to its source time.
-- Watermark: The newest source time already applied to a flight.
+- Watermark: The newest source time applied to a flight.
 - Pickup: The current van time stored on the trip.
-- History: The ordered list of changes and recorded skips for one trip.
-- FlightFeed: The console that posts flight_updates.json to the webhook in file order.
+- History: A ledger - the ordered list of changes and recorded skips for one trip.
+- FlightFeed: The program that reads flight_updates.json from top to bottom and hands each message to the service.
 
-market, airport, hotel, and crewCount are present on trips and aren't used by any rule. The loader must accept them.
+## 4. Preloaded data
 
-## 4. Data the service starts from
+### 4.1 Trips
 
-### 4.1 A trip
+Initial seed from trips.json:
 
-From trips.json:
-
-- tripId: Stable id, such as T1001.
-- flightNumber: Such as OO3245.
-- flightDate: Calendar date of the flight, YYYY-MM-DD.
-- direction: AIRPORT_TO_HOTEL or HOTEL_TO_AIRPORT.
-- scheduledFlightTime: The original arrival (airport to hotel) or original departure (hotel to airport).
-- pickupTime: The van time booked before any message.
-- manualOverride: When true, messages mustn't change pickupTime.
+- Id, such as T1001. It doesn't change.
+- Flight number, such as OO3245.
+- Flight date: a calendar date, such as 2027-01-14.
+- Direction: airport to hotel, or hotel to airport.
+- Scheduled flight time: the original arrival (airport to hotel) or the original departure (hotel to airport).
+- Pickup time: the van time booked before any message.
+- Manual override: when this is set, messages mustn't change the pickup time.
 
 After loading, and before any message:
 
-- All 50 trips exist.
-- pickupTime and manualOverride match the file.
-- Cancelled is false on every trip.
-- Every history is empty.
+- All the initial feed trips must exist.
+- The pickup time and the manual override match the file.
+- History is empty.
 
-The 45 trips with manualOverride: false already satisfy the pickup formula against scheduledFlightTime. The other 5 trips are manual, and each pickup is 20 minutes earlier than that formula. Those pickups must still be the file values: T1006 18:20, T1013 15:45, T1020 16:35, T1037 08:40, T1045 16:45, on the dates in the file.
+- Trips that aren't manual already have the pickup the formula would give from the scheduled flight time.
+- For the manual trips, the pickup must not be modified
+- After the first load, only messages change the trips.
 
-Loading trips again after messages have been processed is out of scope. FlightFeed runs against a database that was loaded once and has then only been changed by the webhook.
+### 4.2 Messages
 
-### 4.2 A message
+Initial seed from flight_updates.json:
 
-From flight_updates.json:
-
-- updateId: Stable id, such as U0004. The idempotency key.
-- flightNumber: Flight number this news is about.
-- flightDate: Flight date this news is about.
-- status: SCHEDULED, DELAYED, or CANCELLED.
-- scheduledDeparture, scheduledArrival: Timetable times. The pickup formula doesn't use them.
-- estimatedDeparture, estimatedArrival: The times that the pickup formula uses. Both are null on the cancelled message.
-- sourceTimestamp: When the feed produced this news.
-
-The file contains 212 objects and 190 distinct updateId values. The 22 repeats are the same id and the same body, appearing later in the file.
+- Id, such as U0004. It doesn't change.
+- Flight number: the flight this news is about.
+- Flight date: the date this news is about.
+- Status: scheduled, delayed, or cancelled.
+- Scheduled departure and scheduled arrival: timetable times (not in use for the pickup formula)
+- Estimated departure and estimated arrival: the times that the pickup formula uses (they're absent on a cancelled message)
+- Source time: when the feed produced this news.
 
 ## 5. Accepting one message
 
-Process each message on its own, in the order that it arrives. Don't sort the feed first. The result of the supplied file is defined by file order plus the rules below.
+Process each message on its own, in the order that it arrives.
+For one message, execute these rules:
 
-For one message, in this order:
+1. Malformed: if a required field is missing, a timestamp or date doesn't parse, or status isn't one of the three values, reject the message. 
+2. Duplicate: if this message id was already received, stop, even if it may carry different fields.
+3. The flight isn't among the trips: store the flight and then no further changes
+4. Older news: when this message's source time is earlier than the related flight's watermark, stop (no further changes)
+5. Apply the message time: set the related flight watermark to this message's source time.
+6. Apply the message to every matching trip (see next section 6)
 
-1. Malformed. If a required field is missing, a timestamp or date doesn't parse, or status isn't one of the three values, reject the message. Don't store it. The supplied file doesn't contain a message like that.
-2. Duplicate. If this updateId was already received, stop. Don't change any trip, watermark, or history. A second delivery is a success. It isn't an error. The first stored body wins even if a later delivery with the same id carried different fields.
-3. Remember the id. Store the message so a later duplicate can be recognized, including when the next steps ignore it or don't match any trip.
-4. The flight isn't among the trips. flightNumber and flightDate together match zero trips. Stop after storing the id. This includes every message dated 2027-01-13. Those messages mustn't change a trip on another date that happens to reuse the flight number.
-5. Older news. The flight already has a watermark, and this message's source time is strictly earlier than that watermark. Stop. Don't change pickups, cancellation, or history.
-6. Apply. Set the flight watermark to this message's source time. Then apply the message to every matching trip, as in section 6.
-
-A source time equal to the watermark isn't older. It is applied. The supplied file never has two different ids with the same source time on the same flight. The only equal times are duplicate ids, and step 2 already stopped those.
-
-SCHEDULED and DELAYED use the same pickup formula. A SCHEDULED message can move a pickup back to the timetable time after an earlier delay.
+Edge cases:
+- a source time equal to the watermark will be considered as applied
+- duplicate source times on the same flight will be considered as duplicate ids
+- a new flight message can move a pickup back to the original timetable time even after another earlier message specified a delay
 
 ## 6. Applying a message to a trip
 
-A message applies separately to each trip with that flightNumber and flightDate. The supplied file has one trip per flight. The service must still update every match if there is more than one.
+- A message applies separately to each trip with that flight number and that flight date. 
+- That is, the service must update every match even if there is more than one.
 
 ### 6.1 Pickup formula
 
-For SCHEDULED and DELAYED:
+For a scheduled message and a delayed message:
 
-- AIRPORT_TO_HOTEL: pickup = estimatedArrival + 15 minutes.
-- HOTEL_TO_AIRPORT: pickup = estimatedDeparture minus 90 minutes.
+- Airport to hotel. Pickup = estimated arrival + 15 minutes.
+- Hotel to airport. Pickup = estimated departure - 90 minutes.
 
-Both estimated times are required for those two statuses. If either is missing, reject the message as malformed (section 5 step 1) before any watermark moves.
-
-The new pickup replaces the stored pickup. It isn't added onto the previous pickup. A later message may name an earlier estimated time than an older message. The van moves earlier when that later message is the one that gets applied.
+Notes:
+- If estimated arrival/departure time is missing, reject the message as malformed.
+- The new pickup replaces the stored pickup (it isn't added on top of the previous pickup) and pickup times can move both later or earlier
 
 ### 6.2 Manual override
 
-If manualOverride is true, the pickup value doesn't change.
-
-If this message was applied (it passed section 5 and moved the watermark), record one history entry: the update was skipped because of the manual override. from and to are both the pickup that was left in place.
-
-An older message that stopped at section 5 step 5 isn't a skip. It doesn't produce a history entry.
-
-A manual trip can still be marked cancelled by section 6.3. The supplied file doesn't contain a cancellation that matches a manual trip.
+- If manual override is set/flagged, then flight messages will not change the existing pickup time.
+- When a new related message comes in, record a ("skip") history entry: the update was skipped because of the manual override.
+- A manual trip can still be marked cancelled by a cancellatio flight message
 
 ### 6.3 Cancellation
 
-A CANCELLED message doesn't change the pickup. Its estimated times are null and mustn't be fed to the formula.
+A cancelled message doesn't change the pickup. Its estimated times are absent, but it's a valid message because it would not be fed to the formula.
 
-When the trip isn't already cancelled, mark it cancelled and record that change (false to true). When it is already cancelled, don't record another change for the flag.
+When the trip isn't already cancelled, mark it cancelled and record that change in history. When it is already cancelled, don't record another change for the flag.
 
-The pickup left in place is whatever the trip held when this cancellation was applied. Older delay messages that arrive afterwards are ignored because they are behind the watermark. They mustn't move the pickup after the cancellation has been applied.
+Delay messages that arrive afterwards, but with older source times, will be ignored since they are behind the watermark.
 
 ### 6.4 A later message that isn't a cancellation
 
-If a SCHEDULED or DELAYED message is applied to a trip that is currently cancelled, clear the cancellation (true to false) and then run the pickup formula, including the manual-override rule. The supplied file never does this.
+- If a scheduled or delayed message is applied to a trip that is currently cancelled, clear the cancellation (true to false) and then run the pickup formula
+- Exception: if it's a manual trip, then don't run the formula. Just apply the same rules for a manual override (leave the pickup where it is, record a "skip")
 
 ### 6.5 When the pickup value doesn't change
 
-If the formula produces the same instant that the trip already has, don't write a pickup history entry. The watermark still moves, and a manual trip still gets its skip entry.
+If the formula produces the same time that the trip already has, don't write a new pickup history entry. Nothing changes for a manual trip: the history will still mention the skip.
 
 ## 7. History
 
-GET /trips/{tripId} returns every recorded change, oldest first, in the order that they were recorded.
+The service returns every recorded change, oldest first, in the order that they were recorded (as part of the trip response - no separate history endpoint).
 
-Each entry has:
+Each history entry names the message that caused it, its source time, the previous value and the new value.
 
-- updateId: The message that caused it.
-- at: That message's sourceTimestamp.
-- change: pickupTime, cancelled, or skipped.
-- from: Previous value.
-- to: New value. For skipped, from and to are the same pickup time.
+Possible changes: the pickup changed, the trip was cancelled, or the update was skipped.
 
-One applied message may record more than one entry on the same trip. Clearing a cancellation and changing the pickup are two entries with the same updateId.
+For a skip, the previous value and the new value are the same pickup time.
 
-The history stays as it was in these cases.
-
-- The original pickup loaded from trips.json doesn't create an entry.
-- A duplicate updateId doesn't create an entry.
-- A message ignored as older doesn't create an entry.
-- A message for a different flight date doesn't create an entry.
-- An applied SCHEDULED or DELAYED message doesn't create a pickup entry when the formula returns the pickup already stored.
+One message can record more than one entry: e.g., clearing a cancellation together with changing the pickup time.
 
 ## 8. Stale trips
 
-GET /trips/stale?asOf={timestamp} returns the trips that are stale at that instant. asOf is an instant. It isn't the clock time on the machine that runs FlightFeed.
+- The user will be able to check the trips that are stale at a particular moment.
+- A message counts as received by that particular moment when flight message source time is at or before that moment. 
+- This will be done by "rebuilding" or replaying the messages up to that instant: getting the pickup time the trip would have after applying only the messages received by that instant, in the order that those messages arrived, using the same rules
+- Messages with a later source time are left out of that rebuild
 
-Received by asOf means a stored message for that same flight (flightNumber + flightDate) that has a sourceTimestamp less than or equal to asOf. Wall-clock time of the HTTP request isn't used. Messages produced after 20:00 stay out of the check for asOf=2027-01-14T20:00:00Z, even after the whole file has been posted. Messages produced after 20:00 count as unheard, even though FlightFeed has already posted them.
+A trip is stale when all below are true:
 
-Pickup as of asOf means the pickup that the trip would have after applying only the messages received by asOf, in the order that those messages arrived, using the same rules as section 5 and section 6. Messages with a later source time are left out of that rebuild, including any effect they had on the watermark.
+1. Its pickup at that instant is strictly after that instant. A pickup equal to that instant isn't stale. A pickup already in the past isn't stale.
+2. Either the flight hadn't received any message by that instant, or the latest source time among messages received by that instant is more than 6 hours before that instant.
 
-A trip is stale when both are true:
+- This includes manual trips (i.e., a manual trip stays on this list when the above statements are true).
+- The same for a cancelled trip.
 
-1. Its pickup as of asOf is strictly after asOf. A pickup equal to asOf isn't stale. A pickup already in the past isn't stale.
-2. Either the flight hadn't received any message by asOf, or the newest source time among messages received by asOf is strictly more than 6 hours before asOf. A message exactly 6 hours old isn't stale.
+## 9. FlightFeed
 
-A manual trip stays on this list when the two tests above are true. A cancelled trip stays on this list when those tests are true.
+- FlightFeed will execute the messages by their order in the seed file (i.e., it should not sort by source time or by other message property).
+- Running it twice must leave every trip's pickup, cancellation flag, and history identical to the result of running it once.
 
-The newest source time in clause 2 is the newest sourceTimestamp among messages received by asOf.
+## 10. Examples
 
-## 9. HTTP
+These use real rows from the seed files.
 
-### 9.1 POST /webhooks/flight-update
-
-Body is one message, with the fields in section 4.2.
-
-- Applied, duplicate, ignored as older, or didn't match a trip: 200
-- Malformed body: 400, and the service doesn't store it
-
-The response body isn't part of the contract. Callers, including FlightFeed, learn what happened by calling the GET endpoints. A second POST of the same message still returns 200 and leaves every GET result unchanged.
-
-### 9.2 GET /trips/{tripId}
-
-The service returns 404 when the id is unknown.
-
-A 200 response has this body:
-
-```json
-{
-  "tripId": "T1004",
-  "flightNumber": "WN3630",
-  "flightDate": "2027-01-14",
-  "direction": "HOTEL_TO_AIRPORT",
-  "scheduledFlightTime": "2027-01-14T13:45:00Z",
-  "pickupTime": "2027-01-14T12:30:00Z",
-  "manualOverride": false,
-  "cancelled": false,
-  "history": [
-    {
-      "updateId": "U0014",
-      "at": "2027-01-14T05:25:00Z",
-      "change": "pickupTime",
-      "from": "2027-01-14T12:15:00Z",
-      "to": "2027-01-14T12:40:00Z"
-    },
-    {
-      "updateId": "U0015",
-      "at": "2027-01-14T06:17:00Z",
-      "change": "pickupTime",
-      "from": "2027-01-14T12:40:00Z",
-      "to": "2027-01-14T12:30:00Z"
-    }
-  ]
-}
-```
-
-pickupTime and cancelled are the current values, after every message received so far. history is the full list from section 7. Instants use a Z suffix.
-
-### 9.3 GET /trips/stale?asOf={timestamp}
-
-The service returns 400 when asOf is missing or doesn't parse as a UTC instant.
-
-A 200 response has this body:
-
-```json
-{
-  "asOf": "2027-01-14T20:00:00Z",
-  "trips": [
-    {
-      "tripId": "T1041",
-      "flightNumber": "UA2686",
-      "flightDate": "2027-01-15",
-      "direction": "AIRPORT_TO_HOTEL",
-      "pickupTime": "2027-01-15T17:15:00Z",
-      "newestUpdateAt": null,
-      "reason": "no_update"
-    }
-  ]
-}
-```
-
-pickupTime is the pickup as of asOf. It isn't a newer value written by a message produced after asOf.
-
-reason is no_update or update_older_than_6_hours. newestUpdateAt is the newest source time received by asOf, or null when the flight hadn't received any message by asOf.
-
-trips is sorted by tripId ascending. An empty list is 200 with "trips": [].
-
-## 10. FlightFeed
-
-FlightFeed reads flight_updates.json as a JSON array and POSTs each element to /webhooks/flight-update in index order. It mustn't sort by sourceTimestamp or by updateId.
-
-Running it twice against the same database must leave every trip's pickup, cancellation flag, and history identical to the result of running it once.
-
-## 11. Worked examples
-
-These use real rows from the files.
-
-### 11.1 Newer news replaces a larger delay : T1001
+### 10.1 Newer news replaces a larger delay : T1001
 
 Flight OO3245 on 2027-01-14, airport to hotel. Booked pickup 2027-01-14T18:05:00Z (arrival 17:50 + 15).
 
@@ -278,7 +179,7 @@ In file order the service sees:
 
 A message for OO3245 dated 2027-01-13, and the messages for OO3245 dated 2027-01-15, belong to other flights. They don't touch T1001. The 15 January trip is T1031.
 
-### 11.2 Two accepted moves, then a duplicate : T1004
+### 10.2 Two accepted moves, then a duplicate : T1004
 
 Flight WN3630 on 2027-01-14, hotel to airport. Booked pickup 2027-01-14T12:15:00Z.
 
@@ -289,27 +190,27 @@ Flight WN3630 on 2027-01-14, hotel to airport. Booked pickup 2027-01-14T12:15:00
 
 The 15 January trip T1034 and the 13 January message for WN3630 are other flights.
 
-### 11.3 Cancellation arrives before the delays : T1016
+### 10.3 Cancellation arrives before the delays : T1016
 
 Flight DL4916 on 2027-01-14, hotel to airport. Booked pickup 2027-01-14T18:00:00Z.
 
-The first message in the whole file is U0055, CANCELLED, source time 13:35, estimated times null. The service marks T1016 cancelled and leaves the pickup at 2027-01-14T18:00:00Z. History has one cancelled entry. The delay messages for this flight are all earlier than 13:35, so they are ignored when they arrive later in the file. They mustn't move the pickup to 18:35.
+The first message in the whole file is U0055, a cancellation, source time 13:35. Its estimated times are absent. The service marks T1016 cancelled and leaves the pickup at 2027-01-14T18:00:00Z. History has one cancelled entry. The delay messages for this flight are all earlier than 13:35, so they are ignored when they arrive later in the file. They mustn't move the pickup to 18:35.
 
-### 11.4 Same flight number, other day : T1009
+### 10.4 Same flight number, other day : T1009
 
 Flight DL1479 on 2027-01-14 doesn't appear in the file. The only DL1479 message is dated 2027-01-13. T1009 stays at 2027-01-14T19:00:00Z, cancelled is false, and the history is empty.
 
-### 11.5 Manual override : T1006
+### 10.5 Manual override : T1006
 
 Flight DL1794 on 2027-01-14, hotel to airport. Pickup stays 2027-01-14T18:20:00Z for the whole file. History contains 2 skipped entries, for the 2 messages that actually advanced the watermark (U0024 at 16:30 and U0025 at 17:26). Older messages for that flight don't produce a skip entry.
 
-### 11.6 On-time news arrived first : T1022
+### 10.6 On-time news arrived first : T1022
 
-Flight 5X419 on 2027-01-14. U0076 at 12:37 is a SCHEDULED message, and the formula returns the booked pickup 2027-01-14T18:45:00Z. The history stays empty. The delay messages for this flight have earlier source times and appear later in the file, so they are ignored. After the file is posted the pickup is still 18:45 and the history is empty. Posting those delays first, and U0076 afterwards, would record the delay moves and then the return to 18:45. Tests of the rule use that second order. The section 12 check uses the first.
+Flight 5X419 on 2027-01-14. U0076 at 12:37 is a scheduled message, and the formula returns the booked pickup 2027-01-14T18:45:00Z. The history stays empty. The delay messages for this flight have earlier source times and appear later in the file, so they are ignored. After the file is posted the pickup is still 18:45 and the history is empty. Posting those delays first, and U0076 afterwards, would record the delay moves and then the return to 18:45.
 
-### 11.7 Stale at 20:00
+### 10.7 Stale at 20:00
 
-After the full file, asOf=2027-01-14T20:00:00Z returns 18 trips (section 12.2).
+After the full file, a check at 2027-01-14T20:00:00Z returns 18 trips.
 
 Two boundaries from that same moment:
 
@@ -319,122 +220,20 @@ Two boundaries from that same moment:
 - T1009 and T1028 don't match any message and aren't on the list, because their pickups (19:00 and 03:30 on 14 January) are already before 20:00.
 - T1016 is cancelled and isn't on the list, because its pickup is 18:00.
 
-## 12. Expected result of the supplied file in file order
+## 11. Tests the exercise requires
 
-Apply sections 5 and 6 in file order, after the load in section 4.1. Duplicate ids are ignored. Then the current state is:
-
-### 12.1 Every trip
-
-Hist is the number of history entries. Moved means the pickup differs from the loaded value. A2H means airport to hotel. H2A means hotel to airport. A row that doesn't say cancelled has cancelled set to false. A row that doesn't say manual has manualOverride set to false. A row that doesn't say moved still has the pickup from the file.
-
-- T1001: Flight OO3245, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T18:25:00Z, Hist 1, Moved yes
-- T1002: Flight UA3861, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T13:20:00Z, Hist 1, Moved yes
-- T1003: Flight OO2366, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T09:30:00Z, Hist 1, Moved yes
-- T1004: Flight WN3630, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T12:30:00Z, Hist 2, Moved yes
-- T1005: Flight UA1143, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T13:50:00Z, Hist 1, Moved yes
-- T1006: Flight DL1794, Date 2027-01-14, Dir H2A, Manual yes, Pickup 2027-01-14T18:20:00Z, Hist 2
-- T1007: Flight 5X3679, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T08:55:00Z, Hist 2, Moved yes
-- T1008: Flight WN3227, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T11:30:00Z, Hist 1, Moved yes
-- T1009: Flight DL1479, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T19:00:00Z, Hist 0
-- T1010: Flight DL5060, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T08:40:00Z, Hist 1, Moved yes
-- T1011: Flight OO4677, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T14:25:00Z, Hist 1, Moved yes
-- T1012: Flight OO5107, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T21:30:00Z, Hist 3, Moved yes
-- T1013: Flight UA3134, Date 2027-01-14, Dir A2H, Manual yes, Pickup 2027-01-14T15:45:00Z, Hist 2
-- T1014: Flight DL3325, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T15:30:00Z, Hist 2, Moved yes
-- T1015: Flight UA4951, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T17:45:00Z, Hist 1, Moved yes
-- T1016: Flight DL4916, Date 2027-01-14, Dir H2A, Cancelled yes, Pickup 2027-01-14T18:00:00Z, Hist 1
-- T1017: Flight OO5646, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T09:05:00Z, Hist 2, Moved yes
-- T1018: Flight UA654, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T17:40:00Z, Hist 2, Moved yes
-- T1019: Flight DL3712, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T23:45:00Z, Hist 3, Moved yes
-- T1020: Flight 5X2991, Date 2027-01-14, Dir H2A, Manual yes, Pickup 2027-01-14T16:35:00Z, Hist 2
-- T1021: Flight DL3611, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T22:10:00Z, Hist 2, Moved yes
-- T1022: Flight 5X419, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T18:45:00Z, Hist 0
-- T1023: Flight DL323, Date 2027-01-14, Dir A2H, Pickup 2027-01-15T01:10:00Z, Hist 2, Moved yes
-- T1024: Flight WN5388, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T19:00:00Z, Hist 2, Moved yes
-- T1025: Flight OO3817, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T14:00:00Z, Hist 1, Moved yes
-- T1026: Flight OO1084, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T15:10:00Z, Hist 1, Moved yes
-- T1027: Flight 5X3505, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T14:05:00Z, Hist 1, Moved yes
-- T1028: Flight DL3178, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T03:30:00Z, Hist 0
-- T1029: Flight 5X5878, Date 2027-01-14, Dir A2H, Pickup 2027-01-14T15:20:00Z, Hist 1, Moved yes
-- T1030: Flight 5X4297, Date 2027-01-14, Dir H2A, Pickup 2027-01-14T20:20:00Z, Hist 3, Moved yes
-- T1031: Flight OO3245, Date 2027-01-15, Dir A2H, Pickup 2027-01-15T19:10:00Z, Hist 1, Moved yes
-- T1032: Flight UA3861, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T05:40:00Z, Hist 1, Moved yes
-- T1033: Flight OO2366, Date 2027-01-15, Dir A2H, Pickup 2027-01-15T09:30:00Z, Hist 1, Moved yes
-- T1034: Flight WN3630, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T09:00:00Z, Hist 2, Moved yes
-- T1035: Flight DL4822, Date 2027-01-15, Dir A2H, Pickup 2027-01-15T22:05:00Z, Hist 1, Moved yes
-- T1036: Flight 5X1000, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T10:10:00Z, Hist 2, Moved yes
-- T1037: Flight 5X5531, Date 2027-01-15, Dir A2H, Manual yes, Pickup 2027-01-15T08:40:00Z, Hist 2
-- T1038: Flight 5X1300, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T09:20:00Z, Hist 1, Moved yes
-- T1039: Flight OO3710, Date 2027-01-15, Dir A2H, Pickup 2027-01-15T09:00:00Z, Hist 2, Moved yes
-- T1040: Flight DL1387, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T17:40:00Z, Hist 0
-- T1041: Flight UA2686, Date 2027-01-15, Dir A2H, Pickup 2027-01-15T17:15:00Z, Hist 0
-- T1042: Flight OO3849, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T16:50:00Z, Hist 4, Moved yes
-- T1043: Flight UA3146, Date 2027-01-15, Dir A2H, Pickup 2027-01-15T14:30:00Z, Hist 3, Moved yes
-- T1044: Flight UA983, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T17:50:00Z, Hist 2, Moved yes
-- T1045: Flight WN3188, Date 2027-01-15, Dir A2H, Manual yes, Pickup 2027-01-15T16:45:00Z, Hist 1
-- T1046: Flight 5X2322, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T04:40:00Z, Hist 1, Moved yes
-- T1047: Flight OO3436, Date 2027-01-15, Dir A2H, Pickup 2027-01-15T11:45:00Z, Hist 1, Moved yes
-- T1048: Flight UA2305, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T18:05:00Z, Hist 1, Moved yes
-- T1049: Flight OO922, Date 2027-01-15, Dir A2H, Pickup 2027-01-16T00:35:00Z, Hist 2, Moved yes
-- T1050: Flight UA4920, Date 2027-01-15, Dir H2A, Pickup 2027-01-15T10:20:00Z, Hist 1, Moved yes
-
-File order moves 39 pickups. The only cancelled trip is T1016. T1049's pickup falls on 16 January. The flight date stays 15 January.
-
-### 12.2 Stale at 2027-01-14T20:00:00Z
-
-There are 18 trips, in this order. newestUpdateAt is as of 20:00, which is null when the flight's first message is produced after 20:00.
-
-- T1012: Reason update_older_than_6_hours, Pickup as of 20:00 2027-01-14T21:30:00Z, Newest update as of 20:00 2027-01-14T04:32:00Z
-- T1019: Reason update_older_than_6_hours, Pickup as of 20:00 2027-01-14T23:45:00Z, Newest update as of 20:00 2027-01-14T09:57:00Z
-- T1021: Reason update_older_than_6_hours, Pickup as of 20:00 2027-01-14T22:10:00Z, Newest update as of 20:00 2027-01-13T23:28:00Z
-- T1023: Reason update_older_than_6_hours, Pickup as of 20:00 2027-01-15T01:10:00Z, Newest update as of 20:00 2027-01-14T11:58:00Z
-- T1031: Reason no_update, Pickup as of 20:00 2027-01-15T18:30:00Z
-- T1032: Reason update_older_than_6_hours, Pickup as of 20:00 2027-01-15T05:40:00Z, Newest update as of 20:00 2027-01-14T13:46:00Z
-- T1034: Reason no_update, Pickup as of 20:00 2027-01-15T08:45:00Z
-- T1035: Reason no_update, Pickup as of 20:00 2027-01-15T21:35:00Z
-- T1037: Reason no_update, Pickup as of 20:00 2027-01-15T08:40:00Z
-- T1038: Reason no_update, Pickup as of 20:00 2027-01-15T08:55:00Z
-- T1039: Reason no_update, Pickup as of 20:00 2027-01-15T08:30:00Z
-- T1040: Reason no_update, Pickup as of 20:00 2027-01-15T17:40:00Z
-- T1041: Reason no_update, Pickup as of 20:00 2027-01-15T17:15:00Z
-- T1042: Reason no_update, Pickup as of 20:00 2027-01-15T15:40:00Z
-- T1044: Reason no_update, Pickup as of 20:00 2027-01-15T17:00:00Z
-- T1045: Reason no_update, Pickup as of 20:00 2027-01-15T16:45:00Z
-- T1048: Reason update_older_than_6_hours, Pickup as of 20:00 2027-01-15T18:05:00Z, Newest update as of 20:00 2027-01-14T08:55:00Z
-- T1049: Reason no_update, Pickup as of 20:00 2027-01-15T23:45:00Z
-
-There are 7 trips that are still upcoming at 20:00 and aren't stale, because their newest news is inside the 6 hours: T1030, T1033, T1036, T1043, T1046, T1047, T1050.
-
-T1040 and T1041 still have an empty history after the full file. The other no_update trips receive a message after 20:00. T1031 is 18:30 in this list and 19:10 after the full file. The stale response must show the as-of pickup.
-
-## 13. Tests the exercise requires
-
-Each of these is a behavior test, in addition to section 12.
+Besides the file result in section 10, these cases have to hold.
 
 - Duplicate. Post the same message twice, including a message that changes a pickup. Afterwards there is 1 history entry for that change, and the pickup equals the result of 1 delivery.
 - Out of order. Post a newer delay, then an older delay with a different estimated time. Afterwards the pickup and the history match the newer message only.
-- Wrong day. Post a message that has the same flight number as a trip and a different flightDate. Afterwards that trip is unchanged.
+- Wrong day. Post a message that has the same flight number as a trip and a different flight date. Afterwards that trip is unchanged.
 - Manual override. Post a delay for a manual trip. Afterwards the pickup is unchanged and there is 1 skipped history entry.
 - Cancellation. Post a cancellation for a trip, with estimated times null, before an older delay. Afterwards the trip is cancelled. The pickup is the value from before the cancellation. The later older delay doesn't change it.
 
-A test that posts messages in an order other than the file is asserting the rules. It isn't asserting section 12. Section 12 is the assertion for FlightFeed.
+The cases above can use any order that shows the rule.
 
-## 14. Decisions taken where the brief is quiet
+## 12. Out of scope
 
-These choices are part of the contract.
-
-1. Stale uses source time. "Received at or before asOf" means sourceTimestamp <= asOf. Using the server's receive time would make the 20:00 check depend on the day FlightFeed is run.
-2. Stale is recomputed from the log. The current pickup column, after the full file, includes news produced after 20:00. The endpoint rebuilds the pickup from messages received by asOf.
-3. Cancellation freezes the pickup then in effect. It doesn't rebuild the pickup from older delays that haven't been applied yet.
-4. A later non-cancelled message clears the flag and applies the formula (section 6.4).
-5. Equal source times are applied when the ids differ. Duplicates never reach that comparison.
-6. History records effects. It doesn't record the raw feed. Ignored and duplicate messages stay out of the trip history.
-7. SCHEDULED and DELAYED share the formula. The status doesn't change the formula.
-8. One message can update many trips with the same flight number and flight date.
-
-## 15. Out of scope
-
-- A user interface is outside this contract. The page in the ui folder is extra.
-- Authentication, retries, monitoring, and alerting inside the running service. The brief asks for those as README notes about a 24/7 operation. They aren't features of this exercise.
-- Creating, editing, or deleting trips through an API.
-- More than one process writing messages at the same time. The design protects the watermark so a double delivery can't corrupt it. The required proof is FlightFeed run in file order, plus the tests in section 13.
+- Authentication, retries, monitoring, and alerting inside the running service. The brief asks for those as notes about a 24/7 operation. They aren't features of this exercise.
+- Creating, editing, or deleting trips after the initial load.
+- More than one process writing messages at the same time.
