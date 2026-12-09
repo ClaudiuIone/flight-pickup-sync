@@ -21,6 +21,7 @@ services:
     environment:
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=crewpickup;Username=crewpickup;Password=crewpickup
       Data__TripsPath: /app/assignment/trips.json
+      Stale__WindowHours: "2"
     depends_on:
       postgres:
         condition: service_healthy

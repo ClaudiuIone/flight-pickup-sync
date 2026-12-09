@@ -97,7 +97,7 @@ public sealed class SuppliedFileTests
         Assert.Equal(Sample.At("2027-01-14T18:45:00Z"), t1022.PickupTime);
 
         DateTimeOffset asOf = Sample.At("2027-01-14T20:00:00Z");
-        IReadOnlyList<StaleTrip> stale = FlightRules.FindStale(loads.Select(load => load.ToSeed()).ToList(), messages, asOf);
+        IReadOnlyList<StaleTrip> stale = FlightRules.FindStale(loads.Select(load => load.ToSeed()).ToList(), messages, asOf, StaleWindow.Default);
         IReadOnlyList<ExpectedStale> expectedStale = StaleRows();
         Assert.Equal(expectedStale.Select(row => row.TripId), stale.Select(trip => trip.TripId));
         for (int index = 0; index < stale.Count; index++)
@@ -118,7 +118,7 @@ public sealed class SuppliedFileTests
         Assert.NotEqual(
             snapshot.Trips.Single(trip => trip.TripId == "T1031").PickupTime,
             stale.Single(trip => trip.TripId == "T1031").PickupTime);
-        Assert.DoesNotContain(stale, trip => trip.TripId is "T1030" or "T1033" or "T1036" or "T1043" or "T1046" or "T1047" or "T1050" or "T1009" or "T1028" or "T1016");
+        Assert.DoesNotContain(stale, trip => trip.TripId is "T1030" or "T1043" or "T1047" or "T1009" or "T1028" or "T1016");
     }
 
     [Fact]
@@ -151,8 +151,8 @@ public sealed class SuppliedFileTests
         DateTimeOffset asOf = Sample.At("2027-01-14T20:00:00Z");
         (IReadOnlyList<TripSeed> storedTrips, IReadOnlyList<FlightMessage> storedMessages) =
             await store.ReadStaleInputsAsync(CancellationToken.None);
-        IReadOnlyList<StaleTrip> fromStore = FlightRules.FindStale(storedTrips, storedMessages, asOf);
-        IReadOnlyList<StaleTrip> fromFile = FlightRules.FindStale(seeds, messages, asOf);
+        IReadOnlyList<StaleTrip> fromStore = FlightRules.FindStale(storedTrips, storedMessages, asOf, StaleWindow.Default);
+        IReadOnlyList<StaleTrip> fromFile = FlightRules.FindStale(seeds, messages, asOf, StaleWindow.Default);
         Assert.Equal(fromFile.Select(trip => (trip.TripId, trip.PickupTime, trip.NewestUpdateAt, trip.Reason)).ToArray(),
             fromStore.Select(trip => (trip.TripId, trip.PickupTime, trip.NewestUpdateAt, trip.Reason)).ToArray());
         Assert.Equal(190, store.MessageCount);
@@ -222,14 +222,16 @@ public sealed class SuppliedFileTests
     private static IReadOnlyList<ExpectedStale> StaleRows()
     {
         const string text = """
-            T1012|update_older_than_6_hours|2027-01-14T21:30:00Z|2027-01-14T04:32:00Z
-            T1019|update_older_than_6_hours|2027-01-14T23:45:00Z|2027-01-14T09:57:00Z
-            T1021|update_older_than_6_hours|2027-01-14T22:10:00Z|2027-01-13T23:28:00Z
-            T1023|update_older_than_6_hours|2027-01-15T01:10:00Z|2027-01-14T11:58:00Z
+            T1012|update_older_than_window|2027-01-14T21:30:00Z|2027-01-14T04:32:00Z
+            T1019|update_older_than_window|2027-01-14T23:45:00Z|2027-01-14T09:57:00Z
+            T1021|update_older_than_window|2027-01-14T22:10:00Z|2027-01-13T23:28:00Z
+            T1023|update_older_than_window|2027-01-15T01:10:00Z|2027-01-14T11:58:00Z
             T1031|no_update|2027-01-15T18:30:00Z|
-            T1032|update_older_than_6_hours|2027-01-15T05:40:00Z|2027-01-14T13:46:00Z
+            T1032|update_older_than_window|2027-01-15T05:40:00Z|2027-01-14T13:46:00Z
+            T1033|update_older_than_window|2027-01-15T09:30:00Z|2027-01-14T17:00:00Z
             T1034|no_update|2027-01-15T08:45:00Z|
             T1035|no_update|2027-01-15T21:35:00Z|
+            T1036|update_older_than_window|2027-01-15T10:10:00Z|2027-01-14T17:55:00Z
             T1037|no_update|2027-01-15T08:40:00Z|
             T1038|no_update|2027-01-15T08:55:00Z|
             T1039|no_update|2027-01-15T08:30:00Z|
@@ -238,8 +240,10 @@ public sealed class SuppliedFileTests
             T1042|no_update|2027-01-15T15:40:00Z|
             T1044|no_update|2027-01-15T17:00:00Z|
             T1045|no_update|2027-01-15T16:45:00Z|
-            T1048|update_older_than_6_hours|2027-01-15T18:05:00Z|2027-01-14T08:55:00Z
+            T1046|update_older_than_window|2027-01-15T04:40:00Z|2027-01-14T16:04:00Z
+            T1048|update_older_than_window|2027-01-15T18:05:00Z|2027-01-14T08:55:00Z
             T1049|no_update|2027-01-15T23:45:00Z|
+            T1050|update_older_than_window|2027-01-15T10:20:00Z|2027-01-14T17:22:00Z|
             """;
         return text.Trim().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(ExpectedStale.Parse)

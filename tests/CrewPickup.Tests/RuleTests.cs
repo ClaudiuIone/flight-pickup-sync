@@ -244,22 +244,27 @@ public sealed class RuleTests
         TripSeed past = Sample.Trip("T3", Directions.AirportToHotel, "2027-01-14T19:00:00Z");
         TripSeed manual = Sample.Trip("T4", Directions.AirportToHotel, "2027-01-15T08:00:00Z", manual: true, flight: "UA200");
         TripSeed fresh = Sample.Trip("T5", Directions.AirportToHotel, "2027-01-14T21:00:00Z", manual: true, flight: "UA300");
-        FlightMessage exactlySix = Sample.Message("U1", FlightStatuses.Scheduled, "2027-01-14T14:00:00Z", estimatedArrival: "2027-01-14T18:00:00Z", flight: "UA300");
-        FlightMessage justOlder = Sample.Message("U2", FlightStatuses.Scheduled, "2027-01-14T13:59:59Z", estimatedArrival: "2027-01-14T18:00:00Z", flight: "UA400");
+        FlightMessage exactlyWindow = Sample.Message("U1", FlightStatuses.Scheduled, "2027-01-14T18:00:00Z", estimatedArrival: "2027-01-14T18:00:00Z", flight: "UA300");
+        FlightMessage justOlder = Sample.Message("U2", FlightStatuses.Scheduled, "2027-01-14T17:59:59Z", estimatedArrival: "2027-01-14T18:00:00Z", flight: "UA400");
         TripSeed oldTrip = Sample.Trip("T6", Directions.AirportToHotel, "2027-01-14T21:00:00Z", manual: true, flight: "UA400");
 
-        IReadOnlyList<StaleTrip> none = FlightRules.FindStale([upcoming, dueNow, past, manual], [], asOf);
+        IReadOnlyList<StaleTrip> none = FlightRules.FindStale([upcoming, dueNow, past, manual], [], asOf, StaleWindow.Default);
         Assert.Equal(["T1", "T4"], none.Select(trip => trip.TripId).ToArray());
         Assert.Equal(StaleReasons.NoUpdate, none[0].Reason);
         Assert.Null(none[0].NewestUpdateAt);
 
-        IReadOnlyList<StaleTrip> exact = FlightRules.FindStale([fresh], [exactlySix], asOf);
+        IReadOnlyList<StaleTrip> exact = FlightRules.FindStale([fresh], [exactlyWindow], asOf, StaleWindow.Default);
         Assert.Empty(exact);
 
-        IReadOnlyList<StaleTrip> older = FlightRules.FindStale([oldTrip], [justOlder], asOf);
+        IReadOnlyList<StaleTrip> older = FlightRules.FindStale([oldTrip], [justOlder], asOf, StaleWindow.Default);
         StaleTrip stale = Assert.Single(older);
-        Assert.Equal(StaleReasons.OlderThanSixHours, stale.Reason);
+        Assert.Equal(StaleReasons.OlderThanWindow, stale.Reason);
         Assert.Equal(justOlder.SourceTimestamp, stale.NewestUpdateAt);
+
+        FlightMessage threeHours = Sample.Message("U3", FlightStatuses.Scheduled, "2027-01-14T17:00:00Z", estimatedArrival: "2027-01-14T21:00:00Z", flight: "UA500");
+        TripSeed threeHourTrip = Sample.Trip("T7", Directions.AirportToHotel, "2027-01-14T21:00:00Z", flight: "UA500");
+        Assert.Empty(FlightRules.FindStale([threeHourTrip], [threeHours], asOf, TimeSpan.FromHours(6)));
+        Assert.Single(FlightRules.FindStale([threeHourTrip], [threeHours], asOf, TimeSpan.FromHours(2)));
     }
 
     [Fact]
@@ -274,7 +279,7 @@ public sealed class RuleTests
             EstimatedArrival = Sample.At("2027-01-15T10:00:00Z"),
         };
 
-        IReadOnlyList<StaleTrip> stale = FlightRules.FindStale([seed], [first, duplicate], asOf);
+        IReadOnlyList<StaleTrip> stale = FlightRules.FindStale([seed], [first, duplicate], asOf, StaleWindow.Default);
 
         StaleTrip row = Assert.Single(stale);
         Assert.Equal(StaleReasons.NoUpdate, row.Reason);

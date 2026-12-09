@@ -68,7 +68,8 @@ public sealed class PostgresApiTests
         IReadOnlyList<StaleTrip> expected = FlightRules.FindStale(
             TripFile.Load(SampleFiles.Trips).Select(load => load.ToSeed()).ToList(),
             messages,
-            Sample.At("2027-01-14T20:00:00Z"));
+            Sample.At("2027-01-14T20:00:00Z"),
+            StaleWindow.Default);
         Assert.Equal(
             expected.Select(trip => trip.TripId),
             stale.GetProperty("trips").EnumerateArray().Select(row => row.GetProperty("tripId").GetString()));

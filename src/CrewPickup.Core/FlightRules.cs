@@ -2,8 +2,6 @@ namespace CrewPickup.Core;
 
 public static class FlightRules
 {
-    private static readonly TimeSpan StaleAge = TimeSpan.FromHours(6);
-
     public static FlightApplyResult Apply(FlightSnapshot flight, FlightMessage message)
     {
         if (flight.Watermark is DateTimeOffset watermark && message.SourceTimestamp < watermark)
@@ -90,7 +88,8 @@ public static class FlightRules
     public static IReadOnlyList<StaleTrip> FindStale(
         IReadOnlyList<TripSeed> trips,
         IReadOnlyList<FlightMessage> messagesInArrivalOrder,
-        DateTimeOffset asOf)
+        DateTimeOffset asOf,
+        TimeSpan window)
     {
         // Later messages stay in the log. This check rebuilds the pickup from the
         // booked time and from messages that have a source time at or before asOf.
@@ -130,9 +129,9 @@ public static class FlightRules
                 continue;
             }
 
-            if (asOf - newestAt > StaleAge)
+            if (asOf - newestAt > window)
             {
-                stale.Add(ToStale(trip, newestAt, StaleReasons.OlderThanSixHours));
+                stale.Add(ToStale(trip, newestAt, StaleReasons.OlderThanWindow));
             }
         }
 

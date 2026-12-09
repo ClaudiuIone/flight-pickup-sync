@@ -24,7 +24,7 @@ public static class CrewPickupEndpoints
             .WithSummary("List trips that need a dispatcher")
             .WithDescription(
                 "A trip is stale when its pickup is after asOf and one of these is true. " +
-                "The flight hadn't sent any news at or before that moment. Or the newest such news is more than 6 hours old. " +
+                "The flight hadn't sent any news at or before that moment. Or the newest such news is older than the configured window. " +
                 "asOf is a UTC instant, for example 2027-01-14T20:00:00Z.")
             .Produces<StaleListResponse>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status400BadRequest);
@@ -103,6 +103,7 @@ public static class CrewPickupEndpoints
     private static async Task<IResult> GetStale(
         string? asOf,
         ICrewPickupStore store,
+        ConfiguredStaleWindow staleWindow,
         CancellationToken cancellationToken)
     {
         if (!InstantFormat.TryParseUtc(asOf, out DateTimeOffset instant))
@@ -112,7 +113,7 @@ public static class CrewPickupEndpoints
 
         (IReadOnlyList<TripSeed> trips, IReadOnlyList<FlightMessage> messages) =
             await store.ReadStaleInputsAsync(cancellationToken);
-        IReadOnlyList<StaleTrip> stale = FlightRules.FindStale(trips, messages, instant);
+        IReadOnlyList<StaleTrip> stale = FlightRules.FindStale(trips, messages, instant, staleWindow.Window);
         return Results.Ok(new StaleListResponse(
             instant,
             stale.Select(trip => new StaleItemResponse(

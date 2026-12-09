@@ -118,7 +118,7 @@ public sealed class ApiTests
         Assert.Equal(before, await client.GetStringAsync("/trips/T1004"));
 
         JsonElement stale = await client.GetFromJsonAsync<JsonElement>("/trips/stale?asOf=2027-01-14T20:00:00Z");
-        IReadOnlyList<StaleTrip> fromRules = FlightRules.FindStale(loads.Select(load => load.ToSeed()).ToList(), messages, Sample.At("2027-01-14T20:00:00Z"));
+        IReadOnlyList<StaleTrip> fromRules = FlightRules.FindStale(loads.Select(load => load.ToSeed()).ToList(), messages, Sample.At("2027-01-14T20:00:00Z"), StaleWindow.Default);
         JsonElement[] rows = stale.GetProperty("trips").EnumerateArray().ToArray();
         Assert.Equal(fromRules.Select(trip => trip.TripId), rows.Select(row => row.GetProperty("tripId").GetString()));
         Assert.Equal(JsonValueKind.Null, rows.Single(row => row.GetProperty("tripId").GetString() == "T1041").GetProperty("newestUpdateAt").ValueKind);

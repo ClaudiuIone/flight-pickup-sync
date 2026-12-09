@@ -152,7 +152,7 @@ One message can record more than one entry: e.g., clearing a cancellation togeth
 A trip is stale when all below are true:
 
 1. Its pickup at that instant is strictly after that instant. A pickup equal to that instant isn't stale. A pickup already in the past isn't stale.
-2. Either the flight hadn't received any message by that instant, or the latest source time among messages received by that instant is more than 6 hours before that instant.
+2. Either the flight hadn't received any message by that instant, or the latest source time among messages received by that instant is more than 2 hours before that instant. The number of hours is a setting. This service uses 2. A message that is exactly 2 hours old isn't stale.
 
 - This includes manual trips (i.e., a manual trip stays on this list when the above statements are true).
 - The same for a cancelled trip.
@@ -210,7 +210,7 @@ Flight 5X419 on 2027-01-14. U0076 at 12:37 is a scheduled message, and the formu
 
 ### 10.7 Stale at 20:00
 
-After the full file, a check at 2027-01-14T20:00:00Z returns 18 trips.
+After the full file, a check at 2027-01-14T20:00:00Z returns 22 trips.
 
 Two boundaries from that same moment:
 

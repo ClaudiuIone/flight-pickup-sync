@@ -204,7 +204,7 @@ const EXAMPLES: Example[] = [
     title: 'Stale trips at 20:00',
     hint: 'Check for 14 Jan 20:00',
     lesson:
-      "A trip is stale when its pickup is still after 20:00 and one of these is true. The flight hadn't sent any news at or before that moment. Or the newest such news is more than 6 hours old. The pickup for T1001 is on the evening of 14 Jan, before 20:00, so T1001 isn't on this list. The list is the database on this machine, including any example that you already clicked.",
+      "A trip is stale when its pickup is still after 20:00 and one of these is true. The flight hadn't sent any news at or before that moment. Or the newest such news is more than 2 hours old. That window is a setting. The pickup for T1001 is on the evening of 14 Jan, before 20:00, so T1001 isn't on this list. The list is the database on this machine, including any example that you already clicked.",
     kind: 'stale',
     asOf: '2027-01-14T20:00:00Z',
   },
@@ -339,8 +339,8 @@ export class App {
     if (value === 'no_update') {
       return "The flight hadn't sent news by this time";
     }
-    if (value === 'update_older_than_6_hours') {
-      return 'Newest news is more than 6 hours old';
+    if (value === 'update_older_than_window') {
+      return 'Newest news is more than 2 hours old';
     }
     return value;
   }

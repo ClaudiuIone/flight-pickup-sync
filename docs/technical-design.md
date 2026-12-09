@@ -156,7 +156,7 @@ The route reads the stored trip and its history. It doesn't recompute.
 
 Missing asOf, or an asOf that is not a UTC instant: 400.
 
-A 200 response has this body. pickupTime is the pickup as of asOf. newestUpdateAt is the newest source time received by asOf, or null when that flight didn't have any message by asOf. reason is no_update or update_older_than_6_hours. trips is sorted by tripId. An empty list is 200 with "trips": [].
+A 200 response has this body. pickupTime is the pickup as of asOf. newestUpdateAt is the newest source time received by asOf, or null when that flight didn't have any message by asOf. reason is no_update or update_older_than_window. trips is sorted by tripId. An empty list is 200 with "trips": [].
 
 ```json
 {
@@ -186,6 +186,8 @@ A trip has tripId, flightNumber, flightDate, direction, scheduledFlightTime, pic
 A message has updateId, flightNumber, flightDate, status, scheduledDeparture, scheduledArrival, estimatedDeparture, estimatedArrival, and sourceTimestamp. status is SCHEDULED, DELAYED, or CANCELLED. On a cancelled message the estimated times are null.
 
 The stale check takes the instant as asOf.
+
+The stale window is the setting Stale:WindowHours. This build uses 2. News that is exactly that old isn't stale. It has to be older. An environment variable can set the same value as Stale__WindowHours.
 
 On API startup, if trips is empty, read the supplied trips file and insert the 50 rows inside one transaction. booked_pickup_time and pickup_time are both set from pickupTime. cancelled is false. If any trip already exists, skip the load.
 

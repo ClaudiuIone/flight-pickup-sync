@@ -36,7 +36,13 @@ public static class MessageOutcomes
 public static class StaleReasons
 {
     public const string NoUpdate = "no_update";
-    public const string OlderThanSixHours = "update_older_than_6_hours";
+    public const string OlderThanWindow = "update_older_than_window";
+}
+
+public static class StaleWindow
+{
+    public const int DefaultHours = 2;
+    public static readonly TimeSpan Default = TimeSpan.FromHours(DefaultHours);
 }
 
 public enum AcceptOutcome

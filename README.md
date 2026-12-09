@@ -57,7 +57,7 @@ Example 6 (a wrong day):
 Example 7 (stale trips):
 
 - The page asks for trips that are stale at 14 Jan 2027, 20:00 UTC
-- As of that date, there are 24 trips (and as of latest, there are 18 because 6 have received news in the meantime)  
+- As of that date, there are 24 trips (and as of latest, there are 22 because 2 have received news in the meantime)  
 ![Stale at 20:00](docs/screenshots/example-07-stale.png)
 
 In order to depoy it locally on [http://localhost:8080](http://localhost:8080) please run:
@@ -174,6 +174,7 @@ Some misc decisions:
 - The page and the API document are extra & for presentation purposes
 - FlightFeed is the program that posts assignment/flight_updates.json in file order
 ---
+- The stale window is 2 hours, set by Stale:WindowHours
 - A stale check starts from the booked pickup
 - It considers only messages that have a source time before the check time
 - It applies those messages in the order that they arrived

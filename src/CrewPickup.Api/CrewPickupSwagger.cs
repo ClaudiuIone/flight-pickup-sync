@@ -174,7 +174,7 @@ public sealed class CrewPickupExampleFilter : IOperationFilter
                       "direction": "HOTEL_TO_AIRPORT",
                       "pickupTime": "2027-01-14T21:30:00Z",
                       "newestUpdateAt": "2027-01-14T04:32:00Z",
-                      "reason": "update_older_than_6_hours"
+                      "reason": "update_older_than_window"
                     }
                   ]
                 }
